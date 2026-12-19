@@ -241,6 +241,19 @@
     await Promise.all([loadWeather(), loadPrices()]);
     $('updated').textContent = `Päivitetty ${timeFmt.format(new Date())}`;
   }
+  let screenWakeLock = null;
+  async function keepScreenAwake() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    try {
+      if (screenWakeLock && !screenWakeLock.released) return;
+      screenWakeLock = await navigator.wakeLock.request('screen');
+      screenWakeLock.addEventListener('release', () => { screenWakeLock = null; });
+    } catch (e) {
+      screenWakeLock = null;
+    }
+  }
+  document.addEventListener('visibilitychange', keepScreenAwake);
+  keepScreenAwake();
   refresh();
   setInterval(refresh, 10 * 60 * 1000);
 </script>
