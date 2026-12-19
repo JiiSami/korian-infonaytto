@@ -50,8 +50,18 @@
     .mid { background: var(--yellow); }
     .high { background: var(--red); }
     .forecast-label { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; margin: 4px 0 7px; }
-    .prices { display: flex; gap: 3px; align-items: center; height: 15px; }
-    .price-segment { flex: 1; min-width: 0; height: 100%; border-radius: 999px; opacity: .95; }
+    .quarter-bars { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; align-items: end; margin-bottom: 10px; }
+    .quarter-slot { text-align: center; min-width: 0; }
+    .quarter-bar-wrap { height: clamp(24px, 6vh, 40px); display: flex; align-items: end; justify-content: center; }
+    .quarter-bar { width: 100%; max-width: 30px; min-height: 4px; border-radius: 5px 5px 2px 2px; opacity: .92; }
+    .quarter-value { font-size: clamp(.58rem, 2vw, .74rem); font-variant-numeric: tabular-nums; margin-top: 3px; white-space: nowrap; }
+    .quarter-time { color: var(--muted); font-size: clamp(.5rem, 1.8vw, .64rem); margin-top: 1px; white-space: nowrap; }
+    .forecast-strip { display: flex; gap: 1px; align-items: center; height: 12px; width: 100%; }
+    .forecast-segment { flex: 1; min-width: 0; height: 100%; opacity: .95; }
+    .forecast-segment:first-child { border-radius: 999px 0 0 999px; }
+    .forecast-segment:last-child { border-radius: 0 999px 999px 0; }
+    .forecast-segment.missing { background: #ffffff18; }
+    .forecast-range { display: flex; justify-content: space-between; color: var(--muted); font-size: .62rem; margin-top: 3px; }
     .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: .76rem; margin-top: 16px; }
     .legend span { display: inline-flex; align-items: center; gap: 6px; }
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -96,8 +106,13 @@
       .price-number { font-size: clamp(1.65rem, 8vh, 2.25rem); }
       .next-hour-time { font-size: .68rem; margin-top: 2px; }
       .status { padding: 5px 8px; font-size: .68rem; }
-      .prices { height: 11px; gap: 2px; }
+      .quarter-bars { gap: 2px; margin-bottom: 6px; }
+      .quarter-bar-wrap { height: clamp(20px, 5vh, 30px); }
+      .quarter-value { font-size: .58rem; margin-top: 2px; }
+      .quarter-time { font-size: .49rem; }
+      .forecast-strip { height: 9px; gap: 1px; }
       .forecast-label { font-size: .58rem; margin: 2px 0 4px; }
+      .forecast-range { font-size: .52rem; }
       .legend { gap: 8px; font-size: .6rem; margin-top: 7px; }
       .dot { width: 7px; height: 7px; }
       .error { min-height: 0; margin-top: 3px; font-size: .62rem; }
@@ -138,8 +153,11 @@
           </div>
           <div class="status mid" id="price-status">Haetaan hintaa</div>
         </div>
-        <div class="forecast-label">Seuraavat 60 minuuttia</div>
-        <div class="prices" id="prices" aria-label="Seuraavien neljän vartin hintakehitys"></div>
+        <div class="forecast-label">Seuraavat 2 tuntia · vartin hinnat</div>
+        <div class="quarter-bars" id="quarter-bars" aria-label="Kahden tunnin varttihinnat"></div>
+        <div class="forecast-label">Väriennuste · seuraavat 12 tuntia</div>
+        <div class="forecast-strip" id="forecast-strip" aria-label="Seuraavien 12 tunnin hintojen väriennuste"></div>
+        <div class="forecast-range"><span>Nyt</span><span>+12 h</span></div>
         <div class="legend">
           <span><i class="dot low"></i> alle 10</span>
           <span><i class="dot mid"></i> 10–20</span>
@@ -215,7 +233,7 @@
       const now = new Date();
       const currentQuarter = new Date(now);
       currentQuarter.setMinutes(Math.floor(now.getMinutes() / 15) * 15, 0, 0);
-      const endQuarter = new Date(currentQuarter.getTime() + 75 * 60 * 1000);
+      const endQuarter = new Date(currentQuarter.getTime() + 12 * 60 * 60 * 1000 + 15 * 60 * 1000);
       const start = currentQuarter.toISOString();
       const end = endQuarter.toISOString();
       const url = `https://sahkotin.fi/prices?quarter&fix&vat&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
@@ -230,12 +248,19 @@
       $('current-interval').textContent = quarterRange(current.time);
       $('price-status').textContent = current.value < 10 ? 'Edullinen' : current.value <= 20 ? 'Keskihintainen' : 'Kallis';
       $('price-status').className = `status ${priceClass(current.value)}`;
-      const nextHour = all.filter(p => p.time >= new Date(current.time.getTime() + 15 * 60 * 1000)).slice(0, 4);
-      $('prices').innerHTML = nextHour.map(p => {
-        const label = `${quarterRange(p.time)}: ${fmtPrice(p.value)} snt/kWh`;
-        return `<span class="price-segment ${priceClass(p.value)}" title="${label}" aria-label="${label}"></span>`;
+      const future = all.filter(p => p.time >= new Date(current.time.getTime() + 15 * 60 * 1000));
+      const nextTwoHours = future.slice(0, 8);
+      const max = Math.max(10, ...nextTwoHours.map(p => p.value));
+      $('quarter-bars').innerHTML = nextTwoHours.map(p => {
+        const height = Math.max(10, Math.min(100, (Math.max(0, p.value) / max) * 100));
+        return `<div class="quarter-slot"><div class="quarter-bar-wrap"><div class="quarter-bar ${priceClass(p.value)}" style="height:${height}%"></div></div><div class="quarter-value">${fmtPrice(p.value)}</div><div class="quarter-time">${timeFmt.format(p.time)}</div></div>`;
       }).join('');
-      $('price-error').textContent = nextHour.length === 4 ? '' : 'Kaikkia seuraavan tunnin varttihintoja ei ole vielä julkaistu.';
+      const next12Hours = future.slice(0, 48);
+      $('forecast-strip').innerHTML = Array.from({ length: 48 }, (_, i) => {
+        const p = next12Hours[i];
+        return p ? `<span class="forecast-segment ${priceClass(p.value)}"></span>` : '<span class="forecast-segment missing"></span>';
+      }).join('');
+      $('price-error').textContent = nextTwoHours.length === 8 ? '' : 'Kaikkia seuraavan kahden tunnin varttihintoja ei ole vielä julkaistu.';
     } catch (e) {
       $('price-error').textContent = 'Hintatietojen haku epäonnistui. Yritetään pian uudelleen.';
     }
