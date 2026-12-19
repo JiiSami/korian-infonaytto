@@ -29,7 +29,7 @@
     main { width: min(100%, 840px); margin: 0 auto; }
     .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin: 8px 2px 20px; }
     .place { color: var(--muted); font-size: .95rem; letter-spacing: .06em; text-transform: uppercase; }
-    .clock { font-size: clamp(3.3rem, 17vw, 6.1rem); line-height: .98; font-weight: 650; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+    .clock { font-size: clamp(3.7rem, 19vw, 7rem); line-height: .98; font-weight: 650; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
     .date { color: var(--muted); font-size: clamp(1rem, 4vw, 1.3rem); margin-top: 8px; text-transform: capitalize; }
     .updated { color: var(--muted); text-align: right; font-size: .78rem; padding-top: 4px; }
     .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
@@ -44,11 +44,12 @@
     .price-current { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 12px 0 18px; }
     .price-number { font-size: clamp(2.4rem, 10vw, 3.8rem); line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
     .price-number small { font-size: .32em; color: var(--muted); letter-spacing: 0; }
+    .next-hour-time { color: var(--muted); font-size: .9rem; margin-top: 5px; font-variant-numeric: tabular-nums; }
     .status { border-radius: 999px; padding: 8px 12px; font-size: .85rem; font-weight: 750; color: #101923; white-space: nowrap; }
     .low { background: var(--green); }
     .mid { background: var(--yellow); }
     .high { background: var(--red); }
-    .prices { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; align-items: end; }
+    .prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; align-items: end; }
     .slot { text-align: center; min-width: 0; }
     .bar-wrap { height: 74px; display: flex; align-items: end; justify-content: center; }
     .bar { width: 100%; max-width: 44px; min-height: 9px; border-radius: 7px 7px 3px 3px; opacity: .9; }
@@ -71,7 +72,7 @@
     @media (orientation: landscape) {
       body { padding: 12px 22px; }
       .top { margin: 0 2px 10px; align-items: center; }
-      .clock { font-size: clamp(2.8rem, 8vw, 4rem); }
+      .clock { font-size: clamp(3.2rem, 10vw, 4.8rem); }
       .date { font-size: 1rem; margin-top: 4px; }
       .grid { grid-template-columns: .9fr 1.1fr; gap: 12px; }
       .weather-card { min-height: 0; }
@@ -87,7 +88,7 @@
       main { width: min(100%, 1100px); }
       .top { margin: 0 2px 6px; }
       .place { font-size: .72rem; }
-      .clock { font-size: clamp(2.15rem, 11vh, 3rem); }
+      .clock { font-size: clamp(2.8rem, 14vh, 3.8rem); }
       .date { font-size: .78rem; margin-top: 2px; }
       .updated { font-size: .64rem; }
       .grid { gap: 8px; }
@@ -100,6 +101,7 @@
       .range, #forecast { font-size: .68rem; margin-top: 2px; }
       .price-current { margin: 5px 0 7px; }
       .price-number { font-size: clamp(1.65rem, 8vh, 2.25rem); }
+      .next-hour-time { font-size: .68rem; margin-top: 2px; }
       .status { padding: 5px 8px; font-size: .68rem; }
       .prices { gap: 4px; }
       .bar-wrap { height: clamp(26px, 8vh, 42px); }
@@ -137,12 +139,15 @@
       </article>
 
       <article class="card price-card">
-        <div class="card-title">Pörssisähkö · seuraavat 2 tuntia</div>
+        <div class="card-title">Pörssisähkö · seuraava tunti</div>
         <div class="price-current">
-          <div class="price-number" id="current-price">— <small>snt/kWh</small></div>
+          <div>
+            <div class="price-number" id="current-price">— <small>snt/kWh</small></div>
+            <div class="next-hour-time" id="next-hour-time">--–--</div>
+          </div>
           <div class="status mid" id="price-status">Haetaan hintaa</div>
         </div>
-        <div class="prices" id="prices"></div>
+        <div class="prices" id="prices" aria-label="Seuraavien neljän tunnin hinnat"></div>
         <div class="legend">
           <span><i class="dot low"></i> alle 10</span>
           <span><i class="dot mid"></i> 10–20</span>
@@ -208,30 +213,45 @@
     return value < 10 ? 'low' : value <= 20 ? 'mid' : 'high';
   }
   function fmtPrice(value) { return Number(value).toLocaleString('fi-FI', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+  function hourRange(start) {
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    return `${timeFmt.format(start)}–${timeFmt.format(end)}`;
+  }
 
   async function loadPrices() {
     try {
       const now = new Date();
-      const start = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
-      const end = new Date(now.getTime() + 4 * 60 * 60 * 1000).toISOString();
+      const nextHour = new Date(now);
+      nextHour.setMinutes(0, 0, 0);
+      nextHour.setHours(nextHour.getHours() + 1);
+      const endHour = new Date(nextHour.getTime() + 4 * 60 * 60 * 1000);
+      const start = nextHour.toISOString();
+      const end = endHour.toISOString();
       const url = `https://sahkotin.fi/prices?quarter&fix&vat&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error('Hintatietoja ei saatu');
       const data = await res.json();
       const all = (data.prices || []).map(p => ({ time: new Date(p.date), value: Number(p.value) })).filter(p => Number.isFinite(p.value)).sort((a,b) => a.time - b.time);
       if (!all.length) throw new Error('Hintatietoja ei löytynyt');
-      const current = all.find(p => p.time <= now && now < new Date(p.time.getTime() + 15 * 60 * 1000)) || all.find(p => p.time >= now) || all[0];
-      $('current-price').innerHTML = `${fmtPrice(current.value)} <small>snt/kWh</small>`;
-      $('price-status').textContent = current.value < 10 ? 'Edullinen' : current.value <= 20 ? 'Keskihintainen' : 'Kallis';
-      $('price-status').className = `status ${priceClass(current.value)}`;
-      const future = all.filter(p => p.time >= now).slice(0, 8);
-      const max = Math.max(10, ...future.map(p => p.value));
-      $('prices').innerHTML = future.map(p => {
+      const hours = Array.from({ length: 4 }, (_, i) => {
+        const hourStart = new Date(nextHour.getTime() + i * 60 * 60 * 1000);
+        const quarters = all.filter(p => p.time >= hourStart && p.time < new Date(hourStart.getTime() + 60 * 60 * 1000));
+        if (quarters.length !== 4) return null;
+        return { time: hourStart, value: quarters.reduce((sum, p) => sum + p.value, 0) / quarters.length };
+      }).filter(Boolean);
+      if (!hours.length) throw new Error('Tuntihintoja ei löytynyt');
+      const next = hours[0];
+      $('current-price').innerHTML = `${fmtPrice(next.value)} <small>snt/kWh</small>`;
+      $('next-hour-time').textContent = hourRange(next.time);
+      $('price-status').textContent = next.value < 10 ? 'Edullinen' : next.value <= 20 ? 'Keskihintainen' : 'Kallis';
+      $('price-status').className = `status ${priceClass(next.value)}`;
+      const max = Math.max(10, ...hours.map(p => p.value));
+      $('prices').innerHTML = hours.map(p => {
         const cls = priceClass(p.value);
         const height = Math.max(12, Math.min(100, (Math.max(0, p.value) / max) * 100));
-        return `<div class="slot"><div class="bar-wrap"><div class="bar ${cls}" style="height:${height}%"></div></div><div class="slot-value">${fmtPrice(p.value)}</div><div class="slot-time">${timeFmt.format(p.time)}</div></div>`;
+        return `<div class="slot"><div class="bar-wrap"><div class="bar ${cls}" style="height:${height}%"></div></div><div class="slot-value">${fmtPrice(p.value)}</div><div class="slot-time">${hourRange(p.time)}</div></div>`;
       }).join('');
-      $('price-error').textContent = future.length ? '' : 'Seuraavien tuntien hintoja ei ole vielä julkaistu.';
+      $('price-error').textContent = hours.length === 4 ? '' : 'Kaikkia neljän tunnin hintoja ei ole vielä julkaistu.';
     } catch (e) {
       $('price-error').textContent = 'Hintatietojen haku epäonnistui. Yritetään pian uudelleen.';
     }
