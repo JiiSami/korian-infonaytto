@@ -82,6 +82,34 @@
       .weather-icon { font-size: 2.7rem; }
       .bar-wrap { height: clamp(48px, 13vh, 78px); }
     }
+    @media (orientation: landscape) and (max-height: 500px) {
+      body { padding: 6px 12px; }
+      main { width: min(100%, 1100px); }
+      .top { margin: 0 2px 6px; }
+      .place { font-size: .72rem; }
+      .clock { font-size: clamp(2.15rem, 11vh, 3rem); }
+      .date { font-size: .78rem; margin-top: 2px; }
+      .updated { font-size: .64rem; }
+      .grid { gap: 8px; }
+      .card { padding: 8px 11px; border-radius: 15px; }
+      .card-title { font-size: .68rem; }
+      .weather-main { padding: 2px 0 4px; }
+      .temp { font-size: clamp(2rem, 10vh, 2.7rem); }
+      .weather-icon { font-size: 2rem; }
+      .condition { font-size: .84rem; }
+      .range, #forecast { font-size: .68rem; margin-top: 2px; }
+      .price-current { margin: 5px 0 7px; }
+      .price-number { font-size: clamp(1.65rem, 8vh, 2.25rem); }
+      .status { padding: 5px 8px; font-size: .68rem; }
+      .prices { gap: 4px; }
+      .bar-wrap { height: clamp(26px, 8vh, 42px); }
+      .slot-value { font-size: .65rem; margin-top: 3px; }
+      .slot-time { font-size: .57rem; margin-top: 1px; }
+      .legend { gap: 8px; font-size: .6rem; margin-top: 7px; }
+      .dot { width: 7px; height: 7px; }
+      .error { min-height: 0; margin-top: 3px; font-size: .62rem; }
+      .foot { display: none; }
+    }
   </style>
 </head>
 <body>
