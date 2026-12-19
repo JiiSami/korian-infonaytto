@@ -49,12 +49,9 @@
     .low { background: var(--green); }
     .mid { background: var(--yellow); }
     .high { background: var(--red); }
-    .prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; align-items: end; }
-    .slot { text-align: center; min-width: 0; }
-    .bar-wrap { height: 74px; display: flex; align-items: end; justify-content: center; }
-    .bar { width: 100%; max-width: 44px; min-height: 9px; border-radius: 7px 7px 3px 3px; opacity: .9; }
-    .slot-value { font-size: clamp(.67rem, 2.8vw, .82rem); font-variant-numeric: tabular-nums; margin-top: 6px; white-space: nowrap; }
-    .slot-time { color: var(--muted); font-size: .68rem; margin-top: 3px; }
+    .forecast-label { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; margin: 4px 0 7px; }
+    .prices { display: flex; gap: 3px; align-items: center; height: 15px; }
+    .price-segment { flex: 1; min-width: 0; height: 100%; border-radius: 999px; opacity: .95; }
     .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: .76rem; margin-top: 16px; }
     .legend span { display: inline-flex; align-items: center; gap: 6px; }
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -65,9 +62,6 @@
       .grid { grid-template-columns: .9fr 1.1fr; }
       .weather-card { min-height: 280px; }
       .price-card { grid-column: 1 / -1; }
-      .bar-wrap { height: 112px; }
-      .slot-value { font-size: .92rem; }
-      .slot-time { font-size: .78rem; }
     }
     @media (orientation: landscape) {
       body { padding: 12px 22px; }
@@ -81,7 +75,6 @@
       .weather-main { padding: 6px 0 8px; }
       .temp { font-size: clamp(2.8rem, 7vw, 3.7rem); }
       .weather-icon { font-size: 2.7rem; }
-      .bar-wrap { height: clamp(48px, 13vh, 78px); }
     }
     @media (orientation: landscape) and (max-height: 500px) {
       body { padding: 6px 12px; }
@@ -103,10 +96,8 @@
       .price-number { font-size: clamp(1.65rem, 8vh, 2.25rem); }
       .next-hour-time { font-size: .68rem; margin-top: 2px; }
       .status { padding: 5px 8px; font-size: .68rem; }
-      .prices { gap: 4px; }
-      .bar-wrap { height: clamp(26px, 8vh, 42px); }
-      .slot-value { font-size: .65rem; margin-top: 3px; }
-      .slot-time { font-size: .57rem; margin-top: 1px; }
+      .prices { height: 11px; gap: 2px; }
+      .forecast-label { font-size: .58rem; margin: 2px 0 4px; }
       .legend { gap: 8px; font-size: .6rem; margin-top: 7px; }
       .dot { width: 7px; height: 7px; }
       .error { min-height: 0; margin-top: 3px; font-size: .62rem; }
@@ -139,15 +130,16 @@
       </article>
 
       <article class="card price-card">
-        <div class="card-title">Pörssisähkö · seuraava tunti</div>
+        <div class="card-title">Pörssisähkö · nyt</div>
         <div class="price-current">
           <div>
             <div class="price-number" id="current-price">— <small>snt/kWh</small></div>
-            <div class="next-hour-time" id="next-hour-time">--–--</div>
+            <div class="next-hour-time" id="current-interval">--–--</div>
           </div>
           <div class="status mid" id="price-status">Haetaan hintaa</div>
         </div>
-        <div class="prices" id="prices" aria-label="Seuraavien neljän tunnin hinnat"></div>
+        <div class="forecast-label">Seuraavat 60 minuuttia</div>
+        <div class="prices" id="prices" aria-label="Seuraavien neljän vartin hintakehitys"></div>
         <div class="legend">
           <span><i class="dot low"></i> alle 10</span>
           <span><i class="dot mid"></i> 10–20</span>
@@ -213,45 +205,37 @@
     return value < 10 ? 'low' : value <= 20 ? 'mid' : 'high';
   }
   function fmtPrice(value) { return Number(value).toLocaleString('fi-FI', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
-  function hourRange(start) {
-    const end = new Date(start.getTime() + 60 * 60 * 1000);
+  function quarterRange(start) {
+    const end = new Date(start.getTime() + 15 * 60 * 1000);
     return `${timeFmt.format(start)}–${timeFmt.format(end)}`;
   }
 
   async function loadPrices() {
     try {
       const now = new Date();
-      const nextHour = new Date(now);
-      nextHour.setMinutes(0, 0, 0);
-      nextHour.setHours(nextHour.getHours() + 1);
-      const endHour = new Date(nextHour.getTime() + 4 * 60 * 60 * 1000);
-      const start = nextHour.toISOString();
-      const end = endHour.toISOString();
+      const currentQuarter = new Date(now);
+      currentQuarter.setMinutes(Math.floor(now.getMinutes() / 15) * 15, 0, 0);
+      const endQuarter = new Date(currentQuarter.getTime() + 75 * 60 * 1000);
+      const start = currentQuarter.toISOString();
+      const end = endQuarter.toISOString();
       const url = `https://sahkotin.fi/prices?quarter&fix&vat&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error('Hintatietoja ei saatu');
       const data = await res.json();
       const all = (data.prices || []).map(p => ({ time: new Date(p.date), value: Number(p.value) })).filter(p => Number.isFinite(p.value)).sort((a,b) => a.time - b.time);
       if (!all.length) throw new Error('Hintatietoja ei löytynyt');
-      const hours = Array.from({ length: 4 }, (_, i) => {
-        const hourStart = new Date(nextHour.getTime() + i * 60 * 60 * 1000);
-        const quarters = all.filter(p => p.time >= hourStart && p.time < new Date(hourStart.getTime() + 60 * 60 * 1000));
-        if (quarters.length !== 4) return null;
-        return { time: hourStart, value: quarters.reduce((sum, p) => sum + p.value, 0) / quarters.length };
-      }).filter(Boolean);
-      if (!hours.length) throw new Error('Tuntihintoja ei löytynyt');
-      const next = hours[0];
-      $('current-price').innerHTML = `${fmtPrice(next.value)} <small>snt/kWh</small>`;
-      $('next-hour-time').textContent = hourRange(next.time);
-      $('price-status').textContent = next.value < 10 ? 'Edullinen' : next.value <= 20 ? 'Keskihintainen' : 'Kallis';
-      $('price-status').className = `status ${priceClass(next.value)}`;
-      const max = Math.max(10, ...hours.map(p => p.value));
-      $('prices').innerHTML = hours.map(p => {
-        const cls = priceClass(p.value);
-        const height = Math.max(12, Math.min(100, (Math.max(0, p.value) / max) * 100));
-        return `<div class="slot"><div class="bar-wrap"><div class="bar ${cls}" style="height:${height}%"></div></div><div class="slot-value">${fmtPrice(p.value)}</div><div class="slot-time">${hourRange(p.time)}</div></div>`;
+      const current = all.find(p => p.time <= now && now < new Date(p.time.getTime() + 15 * 60 * 1000)) || all.find(p => p.time >= now);
+      if (!current) throw new Error('Nykyistä varttihintaa ei löytynyt');
+      $('current-price').innerHTML = `${fmtPrice(current.value)} <small>snt/kWh</small>`;
+      $('current-interval').textContent = quarterRange(current.time);
+      $('price-status').textContent = current.value < 10 ? 'Edullinen' : current.value <= 20 ? 'Keskihintainen' : 'Kallis';
+      $('price-status').className = `status ${priceClass(current.value)}`;
+      const nextHour = all.filter(p => p.time >= new Date(current.time.getTime() + 15 * 60 * 1000)).slice(0, 4);
+      $('prices').innerHTML = nextHour.map(p => {
+        const label = `${quarterRange(p.time)}: ${fmtPrice(p.value)} snt/kWh`;
+        return `<span class="price-segment ${priceClass(p.value)}" title="${label}" aria-label="${label}"></span>`;
       }).join('');
-      $('price-error').textContent = hours.length === 4 ? '' : 'Kaikkia neljän tunnin hintoja ei ole vielä julkaistu.';
+      $('price-error').textContent = nextHour.length === 4 ? '' : 'Kaikkia seuraavan tunnin varttihintoja ei ole vielä julkaistu.';
     } catch (e) {
       $('price-error').textContent = 'Hintatietojen haku epäonnistui. Yritetään pian uudelleen.';
     }
@@ -260,6 +244,15 @@
   async function refresh() {
     await Promise.all([loadWeather(), loadPrices()]);
     $('updated').textContent = `Päivitetty ${timeFmt.format(new Date())}`;
+  }
+  function schedulePriceRefresh() {
+    const now = new Date();
+    const delay = (15 - now.getMinutes() % 15) * 60 * 1000 - now.getSeconds() * 1000 - now.getMilliseconds() + 250;
+    setTimeout(async () => {
+      await loadPrices();
+      $('updated').textContent = `Päivitetty ${timeFmt.format(new Date())}`;
+      schedulePriceRefresh();
+    }, delay);
   }
   let screenWakeLock = null;
   async function keepScreenAwake() {
@@ -272,10 +265,14 @@
       screenWakeLock = null;
     }
   }
-  document.addEventListener('visibilitychange', keepScreenAwake);
+  document.addEventListener('visibilitychange', () => {
+    keepScreenAwake();
+    if (document.visibilityState === 'visible') loadPrices();
+  });
   keepScreenAwake();
   refresh();
-  setInterval(refresh, 10 * 60 * 1000);
+  setInterval(loadWeather, 10 * 60 * 1000);
+  schedulePriceRefresh();
 </script>
 </body>
 </html>
